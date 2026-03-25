@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "api/backend.js": {
+      "memory": 256,
+      "maxDuration": 30
+    }
+  }
+}
