@@ -10,6 +10,11 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
+  const sitePassword = process.env.SITE_PASSWORD;
+  if (sitePassword && req.headers['x-site-password'] !== sitePassword) {
+    return res.status(401).json({ error: 'Unauthorised' });
+  }
+
   try {
     let { imageUrls, caption } = req.body;
 
