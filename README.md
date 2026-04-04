@@ -59,8 +59,46 @@ Each function runs in isolation as a short-lived Lambda. It starts on the first 
 - A [Vercel](https://vercel.com) account
 - A [Groq](https://console.groq.com) account (free tier works)
 - A [Cloudinary](https://cloudinary.com) account (free tier works)
-- An Instagram Business or Creator account connected to a Facebook Page
+- An Instagram Business or Creator account
 - A Meta Developer app with Instagram Graph API access
+
+### Getting your Instagram Access Token and Account ID
+
+Meta's developer dashboard has changed significantly. Here is the exact flow that works as of 2026:
+
+**1. Create a Meta Developer app**
+- Go to `https://developers.facebook.com/apps` → **Create App**
+- When asked *"Which business portfolio does this app belong to?"* → skip / select **"I don't want to connect a business portfolio yet"** — linking a Business Manager causes role/permission errors for personal tools
+- App type → **Business**
+
+**2. Add Instagram use case**
+- On the app dashboard → **Use Cases** → **"Manage messaging & content on Instagram"** → Customize
+- Left sidebar → **API setup with Instagram login**
+- Click **"Add all required permissions"**
+- Then go to **Permissions and features** and also add **`instagram_content_publish`**
+
+**3. Add yourself as an Instagram Tester (required before generating a token)**
+- Left sidebar → **Roles** → **Roles**
+- Click the **"More ▼"** dropdown in the tab bar — **Instagram Testers** is hidden here
+- Click **Add Instagram Testers** → enter your Instagram username → Submit
+- On your phone open Instagram → **Settings → Apps and Websites** → accept the pending invite from your app
+
+**4. Generate the access token**
+- Back on **API setup with Instagram login** → **Step 2: Generate access tokens** → **Add account**
+- Log in with your Instagram account → a token will appear
+- Copy it → this is `INSTAGRAM_ACCESS_TOKEN`
+
+**5. Get your Instagram Account ID**
+```bash
+curl "https://graph.instagram.com/me?fields=id,username&access_token=<YOUR_TOKEN>"
+```
+The `id` in the response is your `INSTAGRAM_ACCOUNT_ID`.
+
+> **Note:** This token is short-lived (1 hour). Exchange it for a long-lived token (60 days):
+> ```bash
+> curl "https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=<APP_SECRET>&access_token=<SHORT_TOKEN>"
+> ```
+> Refresh it before expiry with `GET /refresh_access_token?grant_type=ig_refresh_token&access_token=<token>`
 
 ### 2. Clone and install
 
