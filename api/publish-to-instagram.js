@@ -75,7 +75,33 @@ export default async function handler(req, res) {
       });
     }
 
-    // Step 2: Publish media
+    // Step 2: Poll until Instagram has finished processing the media container.
+    // Instagram needs time to fetch and validate the image from the URL before
+    // it can be published. Attempting to publish immediately causes error 2207027.
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+    let status = 'IN_PROGRESS';
+    let attempts = 0;
+    const maxAttempts = 10;
+
+    while (status === 'IN_PROGRESS' && attempts < maxAttempts) {
+      await sleep(2000); // wait 2 seconds between each check
+      const statusRes = await fetch(
+        `https://graph.instagram.com/v19.0/${mediaId}?fields=status_code&access_token=${accessToken}`
+      );
+      const statusData = await statusRes.json();
+      status = statusData.status_code;
+      attempts++;
+      console.log(`Container status (attempt ${attempts}): ${status}`);
+    }
+
+    if (status !== 'FINISHED') {
+      return res.status(500).json({
+        error: 'Media container did not finish processing',
+        status: status,
+      });
+    }
+
+    // Step 3: Publish media
     const publishUrl = `https://graph.instagram.com/v19.0/${accountId}/media_publish`;
     const publishResponse = await fetch(publishUrl, {
       method: 'POST',

@@ -74,7 +74,7 @@ export default async function handler(req, res) {
         'Authorization': `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: 'llama-2-vision-90b-32k', // Vision-capable model
+        model: 'meta-llama/llama-4-scout-17b-16e-instruct', // Vision-capable model
         messages: messages,
         temperature: 0.7,
         max_tokens: 200,
