@@ -100,6 +100,23 @@ export default async function handler(req, res) {
       });
       const carouselData = await carouselRes.json();
       if (!carouselRes.ok || !carouselData.id) throw { status: carouselRes.status, details: carouselData };
+
+      // Step 3 — wait for the carousel container itself to finish processing
+      let carouselStatus = 'IN_PROGRESS';
+      let carouselAttempts = 0;
+      while (carouselStatus === 'IN_PROGRESS' && carouselAttempts < 15) {
+        await sleep(3000);
+        const statusRes = await fetch(
+          `https://graph.instagram.com/v19.0/${carouselData.id}?fields=status_code&access_token=${accessToken}`
+        );
+        carouselStatus = (await statusRes.json()).status_code;
+        carouselAttempts++;
+        console.log(`Carousel container ${carouselData.id} status (attempt ${carouselAttempts}): ${carouselStatus}`);
+      }
+      if (carouselStatus !== 'FINISHED') {
+        throw { status: 500, message: `Carousel container did not finish processing: ${carouselStatus}` };
+      }
+
       finalContainerId = carouselData.id;
     }
 
