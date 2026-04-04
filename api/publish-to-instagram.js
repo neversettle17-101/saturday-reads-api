@@ -11,18 +11,18 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   try {
-    let { imageUrl, caption } = req.body;
+    let { imageUrls, caption } = req.body;
 
-    // Instagram and mobile browsers require HTTPS URLs
-    if (imageUrl) imageUrl = imageUrl.replace(/^http:\/\//, 'https://');
-
-    if (!imageUrl) {
-      return res.status(400).json({ error: 'Image URL is required' });
+    if (!imageUrls || !Array.isArray(imageUrls) || imageUrls.length === 0) {
+      return res.status(400).json({ error: 'At least one image URL is required' });
     }
 
     if (!caption) {
       return res.status(400).json({ error: 'Caption is required' });
     }
+
+    // Instagram and mobile browsers require HTTPS URLs
+    imageUrls = imageUrls.map(url => url.replace(/^http:\/\//, 'https://'));
 
     // Get credentials from environment variables
     const accessToken = process.env.INSTAGRAM_ACCESS_TOKEN;
@@ -36,117 +36,90 @@ export default async function handler(req, res) {
       });
     }
 
-    // Step 1: Create media container
-    const createMediaUrl = `https://graph.instagram.com/v19.0/${accountId}/media`;
-    const createMediaResponse = await fetch(createMediaUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        image_url: imageUrl,
-        caption: caption,
-        access_token: accessToken,
-      }),
-    });
-
-    if (!createMediaResponse.ok) {
-      const errorData = await createMediaResponse.json();
-      console.error('Instagram media creation error:', errorData);
-
-      // Handle specific errors
-      if (createMediaResponse.status === 401) {
-        return res.status(401).json({
-          error: 'Invalid Instagram credentials',
-          message: 'Access token is invalid or expired',
-        });
-      }
-
-      return res.status(createMediaResponse.status).json({
-        error: 'Failed to create media on Instagram',
-        details: errorData,
-      });
-    }
-
-    const mediaData = await createMediaResponse.json();
-    const mediaId = mediaData.id;
-
-    if (!mediaId) {
-      return res.status(500).json({
-        error: 'Failed to get media ID from Instagram',
-        response: mediaData,
-      });
-    }
-
-    // Step 2: Poll until Instagram has finished processing the media container.
-    // Instagram needs time to fetch and validate the image from the URL before
-    // it can be published. Attempting to publish immediately causes error 2207027.
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-    let status = 'IN_PROGRESS';
-    let attempts = 0;
-    const maxAttempts = 10;
 
-    while (status === 'IN_PROGRESS' && attempts < maxAttempts) {
-      await sleep(2000); // wait 2 seconds between each check
-      const statusRes = await fetch(
-        `https://graph.instagram.com/v19.0/${mediaId}?fields=status_code&access_token=${accessToken}`
-      );
-      const statusData = await statusRes.json();
-      status = statusData.status_code;
-      attempts++;
-      console.log(`Container status (attempt ${attempts}): ${status}`);
-    }
-
-    if (status !== 'FINISHED') {
-      return res.status(500).json({
-        error: 'Media container did not finish processing',
-        status: status,
+    // Helper: create a single media container and poll until FINISHED
+    async function createAndWaitContainer(imageUrl, extraParams = {}) {
+      const res = await fetch(`https://graph.instagram.com/v19.0/${accountId}/media`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image_url: imageUrl, access_token: accessToken, ...extraParams }),
       });
-    }
-
-    // Step 3: Publish media
-    const publishUrl = `https://graph.instagram.com/v19.0/${accountId}/media_publish`;
-    const publishResponse = await fetch(publishUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        creation_id: mediaId,
-        access_token: accessToken,
-      }),
-    });
-
-    if (!publishResponse.ok) {
-      const errorData = await publishResponse.json();
-      console.error('Instagram publish error:', errorData);
-
-      if (publishResponse.status === 429) {
-        return res.status(429).json({
-          error: 'Rate limited',
-          message: 'Too many requests to Instagram. Please try again later.',
-        });
+      const data = await res.json();
+      if (!res.ok || !data.id) {
+        if (res.status === 401) throw { status: 401, message: 'Access token is invalid or expired' };
+        throw { status: res.status, details: data };
       }
 
-      return res.status(publishResponse.status).json({
-        error: 'Failed to publish media to Instagram',
-        details: errorData,
-      });
+      // Poll until Instagram finishes processing the image
+      let status = 'IN_PROGRESS';
+      let attempts = 0;
+      while (status === 'IN_PROGRESS' && attempts < 10) {
+        await sleep(2000);
+        const statusRes = await fetch(
+          `https://graph.instagram.com/v19.0/${data.id}?fields=status_code&access_token=${accessToken}`
+        );
+        status = (await statusRes.json()).status_code;
+        attempts++;
+        console.log(`Container ${data.id} status (attempt ${attempts}): ${status}`);
+      }
+      if (status !== 'FINISHED') throw { status: 500, message: `Container did not finish processing: ${status}` };
+      return data.id;
     }
 
-    const publishData = await publishResponse.json();
-    const postId = publishData.id;
+    let finalContainerId;
+
+    if (imageUrls.length === 1) {
+      // Single image post — container includes the caption
+      finalContainerId = await createAndWaitContainer(imageUrls[0], { caption });
+
+    } else {
+      // Carousel post:
+      // Step 1 — create a child container for each image (no caption on children)
+      const childIds = [];
+      for (const url of imageUrls) {
+        const id = await createAndWaitContainer(url, { is_carousel_item: true });
+        childIds.push(id);
+      }
+
+      // Step 2 — create the carousel container (caption goes here)
+      const carouselRes = await fetch(`https://graph.instagram.com/v19.0/${accountId}/media`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          media_type: 'CAROUSEL',
+          children: childIds.join(','),
+          caption,
+          access_token: accessToken,
+        }),
+      });
+      const carouselData = await carouselRes.json();
+      if (!carouselRes.ok || !carouselData.id) throw { status: carouselRes.status, details: carouselData };
+      finalContainerId = carouselData.id;
+    }
+
+    // Final step — publish
+    const publishRes = await fetch(`https://graph.instagram.com/v19.0/${accountId}/media_publish`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ creation_id: finalContainerId, access_token: accessToken }),
+    });
+    const publishData = await publishRes.json();
+
+    if (!publishRes.ok) {
+      if (publishRes.status === 429) return res.status(429).json({ error: 'Rate limited. Please try again later.' });
+      return res.status(publishRes.status).json({ error: 'Failed to publish to Instagram', details: publishData });
+    }
 
     return res.status(200).json({
       success: true,
-      postId: postId,
+      postId: publishData.id,
       message: 'Post published successfully to Instagram',
     });
   } catch (err) {
     console.error('Error publishing to Instagram:', err);
-    return res.status(500).json({
-      error: 'Internal server error',
-      message: err.message,
-    });
+    if (err.status === 401) return res.status(401).json({ error: 'Invalid Instagram credentials', message: err.message });
+    if (err.details)        return res.status(err.status || 500).json({ error: 'Failed to create media on Instagram', details: err.details });
+    return res.status(500).json({ error: 'Internal server error', message: err.message });
   }
 }
