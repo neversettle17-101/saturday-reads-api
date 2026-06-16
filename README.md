@@ -1,13 +1,13 @@
-# saturday-reads-api
+# pune-reads-api
 
-Vercel serverless backend for the Saturday Reads Post Studio. Handles all external API communication — Groq (caption generation), Cloudinary (image signing), and Instagram Graph API (publishing). No credentials ever reach the browser.
+Vercel serverless backend for the Pune Reads Post Studio. Handles all external API communication — Groq (caption generation), Cloudinary (image signing), and Instagram Graph API (publishing). No credentials ever reach the browser.
 
 ---
 
 ## Project structure
 
 ```
-saturday-reads-api/
+pune-reads-api/
 ├── api/
 │   ├── backend.js              # Original LLM proxy (general purpose)
 │   ├── generate-caption.js     # POST /api/generate-caption
@@ -104,7 +104,7 @@ The `id` in the response is your `INSTAGRAM_ACCOUNT_ID`.
 
 ```bash
 git clone <your-repo>
-cd saturday-reads-api
+cd pune-reads-api
 npm install   # if you add any dependencies later
 ```
 
@@ -142,7 +142,7 @@ This starts a local server (default: `http://localhost:3000`) that emulates the 
 npx vercel --prod
 ```
 
-Note the deployed URL (e.g. `https://saturday-reads-api.vercel.app`) — you'll need it in the frontend's `PROXY_URL` constant.
+Note the deployed URL (e.g. `https://pune-reads-api.vercel.app`) — you'll need it in the frontend's `PROXY_URL` constant.
 
 ---
 
