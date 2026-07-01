@@ -22,9 +22,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'At least one image URL is required' });
     }
 
-    if (!caption) {
-      return res.status(400).json({ error: 'Caption is required' });
-    }
+    caption = typeof caption === 'string' ? caption.trim() : '';
 
     // Instagram and mobile browsers require HTTPS URLs
     imageUrls = imageUrls.map(url => url.replace(/^http:\/\//, 'https://'));
@@ -76,7 +74,7 @@ export default async function handler(req, res) {
 
     if (imageUrls.length === 1) {
       // Single image post — container includes the caption
-      finalContainerId = await createAndWaitContainer(imageUrls[0], { caption });
+      finalContainerId = await createAndWaitContainer(imageUrls[0], caption ? { caption } : {});
 
     } else {
       // Carousel post:
@@ -87,16 +85,18 @@ export default async function handler(req, res) {
         childIds.push(id);
       }
 
-      // Step 2 — create the carousel container (caption goes here)
+      // Step 2 — create the carousel container (caption goes here when present)
+      const carouselPayload = {
+        media_type: 'CAROUSEL',
+        children: childIds.join(','),
+        access_token: accessToken,
+      };
+      if (caption) carouselPayload.caption = caption;
+
       const carouselRes = await fetch(`https://graph.instagram.com/v19.0/${accountId}/media`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          media_type: 'CAROUSEL',
-          children: childIds.join(','),
-          caption,
-          access_token: accessToken,
-        }),
+        body: JSON.stringify(carouselPayload),
       });
       const carouselData = await carouselRes.json();
       if (!carouselRes.ok || !carouselData.id) throw { status: carouselRes.status, details: carouselData };
