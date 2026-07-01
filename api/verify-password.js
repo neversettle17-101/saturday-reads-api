@@ -15,5 +15,11 @@ export default function handler(req, res) {
   if (sitePassword && req.headers['x-site-password'] !== sitePassword) {
     return res.status(401).json({ error: 'Unauthorised' });
   }
-  return res.status(200).json({ ok: true });
+
+  const userName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  if (!userName) {
+    return res.status(400).json({ error: 'Name is required' });
+  }
+
+  return res.status(200).json({ ok: true, name: userName });
 }
