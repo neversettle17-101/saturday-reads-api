@@ -16,10 +16,7 @@ export default function handler(req, res) {
     return res.status(401).json({ error: 'Unauthorised' });
   }
 
-  const userName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-  if (!userName) {
-    return res.status(400).json({ error: 'Name is required' });
-  }
+  const userName = typeof req.body?.name === 'string' ? req.body.name : '';
 
   return res.status(200).json({ ok: true, name: userName });
 }
